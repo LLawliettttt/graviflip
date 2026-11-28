@@ -24,6 +24,14 @@ npx serve game
 Keyboard + mouse. Click to mine, right-click to place blocks. Press `F` to
 eat a flip fruit, `P` to pause, `R` to restart after game over.
 
+## Controls
+
+- **Click** — mine a block
+- **Right-click** — place a block
+- **F** — eat a flip fruit (flip gravity on demand)
+- **P** — pause
+- **R** — restart after game over
+
 ## Screenshots
 
 Staged shots live in `screenshots/` (title, flipped gravity, building a
