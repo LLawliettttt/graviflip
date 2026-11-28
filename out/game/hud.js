@@ -1,6 +1,6 @@
 // The HUD and every screen: hearts and sky crystals, the gravity clock, score and clock, the hotbar
 // of blocks, flip fruit; then the title, pause, win and loss cards drawn over the world.
-import { BLOCKS, FLIP_PERIOD, GOAL_CRYSTALS, HOTBAR, MAX_HEARTS, VIEW } from './world.js';
+import { BLOCKS, GOAL_CRYSTALS, HOTBAR, MAX_HEARTS, STAR_COUNT, VIEW, flipPeriodFor } from './world.js';
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const INK = '#06101b';
@@ -111,6 +111,37 @@ export function crystalIcon(g, x, y, size, filled) {
   g.restore();
 }
 
+/** A four-pointed star shard, for the hidden collectibles. */
+function starIcon(g, x, y, size, filled) {
+  const h = size / 2;
+  g.save();
+  g.translate(x + h, y + h);
+  g.beginPath();
+  g.moveTo(0, -h);
+  g.quadraticCurveTo(h * 0.22, -h * 0.22, h, 0);
+  g.quadraticCurveTo(h * 0.22, h * 0.22, 0, h);
+  g.quadraticCurveTo(-h * 0.22, h * 0.22, -h, 0);
+  g.quadraticCurveTo(-h * 0.22, -h * 0.22, 0, -h);
+  g.closePath();
+  if (filled) {
+    const grad = g.createLinearGradient(0, -h, 0, h);
+    grad.addColorStop(0, '#fff8d6');
+    grad.addColorStop(0.5, '#ffd166');
+    grad.addColorStop(1, '#c98a1e');
+    g.fillStyle = grad;
+    g.shadowColor = '#ffd166';
+    g.shadowBlur = size * 0.7;
+  } else {
+    g.fillStyle = 'rgba(255,255,255,0.09)';
+  }
+  g.fill();
+  g.shadowColor = 'transparent';
+  g.strokeStyle = filled ? '#fff6d8' : 'rgba(255,255,255,0.25)';
+  g.lineWidth = Math.max(1, size * 0.07);
+  g.stroke();
+  g.restore();
+}
+
 function fruitIcon(g, x, y, size, glow = true) {
   g.save();
   g.translate(x + size / 2, y + size / 2);
@@ -183,19 +214,23 @@ function button(g, cx, cy, w, h, text, time, color = AMBER) {
 /** Top-left hearts and crystal progress. */
 function drawStatus(g, game) {
   const { run } = game;
-  panel(g, 18, 16, 252, 104, { stroke: 'rgba(255,209,102,0.35)' });
+  panel(g, 18, 16, 252, 132, { stroke: 'rgba(255,209,102,0.35)' });
   label(g, 'HEARTS', 34, 42, 12, 'rgba(255,246,226,0.6)');
   for (let i = 0; i < MAX_HEARTS; i += 1) heart(g, 34 + i * 32, 50, 4, i < run.hearts);
   label(g, 'SKY CRYSTALS', 34, 88, 12, 'rgba(255,246,226,0.6)');
   for (let i = 0; i < GOAL_CRYSTALS; i += 1) crystalIcon(g, 150 + i * 17, 78, 15, i < run.crystals);
   label(g, `${run.crystals}/${GOAL_CRYSTALS}`, 238, 96, 14, run.crystals >= GOAL_CRYSTALS ? GREEN : CYAN, 'right');
+  label(g, 'STAR SHARDS', 34, 122, 11, 'rgba(255,246,226,0.6)');
+  for (let i = 0; i < STAR_COUNT; i += 1) starIcon(g, 116 + i * 18, 110, 15, i < run.stars);
+  label(g, `${run.stars}/${STAR_COUNT}`, 238, 129, 14, run.stars > 0 ? '#ffd166' : 'rgba(255,246,226,0.4)', 'right');
 }
 
 /** Top-centre gravity clock: direction, bar, seconds to the next automatic flip. */
 function drawGravityClock(g, game) {
   const { run } = game;
   const up = game.player.body.dir < 0;
-  const t = Math.max(0, Math.min(1, run.timer / FLIP_PERIOD));
+  const period = flipPeriodFor(run.crystals);
+  const t = Math.max(0, Math.min(1, run.timer / period));
   const warning = run.timer <= 3.05;
   const pulse = 0.5 + 0.5 * Math.sin(game.time * 14);
   const accent = warning ? RED : up ? PINK : CYAN;
@@ -232,6 +267,7 @@ function drawGravityClock(g, game) {
   g.fillRect(barX, barY, barW * t, 14);
   g.shadowColor = 'transparent';
   label(g, warning ? `FLIP IN ${Math.max(1, Math.ceil(run.timer))}` : `NEXT FLIP ${Math.ceil(run.timer)}s`, x + w - 16, 42, 15, warning ? RED : 'rgba(255,246,226,0.8)', 'right');
+  label(g, `FLIP EVERY ${period}s  ·  EVERY CRYSTAL −2s`, x + w - 16, 80, 10, 'rgba(255,246,226,0.5)', 'right', 'normal');
   g.fillStyle = 'rgba(255,255,255,0.2)';
   g.fillRect(barX, barY + 14, barW, 1);
 }
@@ -318,8 +354,8 @@ function drawFlipBanner(g, game) {
     panel(g, x, 210, w, 100, { fill: 'rgba(6,14,26,0.82)', stroke: up ? PINK : CYAN, line: 3, radius: 16 });
     g.shadowColor = 'transparent';
     gravityArrow(g, x + 70, 260, 44, up ? -1 : 1, up ? PINK : CYAN);
-    label(g, 'GRAVITY REVERSED', VIEW.width / 2 + 30, 256, 32, up ? PINK : CYAN, 'center');
-    label(g, up ? 'you fall up — the ceiling is your floor' : 'you fall down — the ground is your floor', VIEW.width / 2 + 30, 284, 15, CREAM, 'center', 'normal');
+    label(g, up ? 'YOU FALL UP' : 'YOU FALL DOWN', VIEW.width / 2 + 30, 256, 34, up ? PINK : CYAN, 'center');
+    label(g, up ? 'the ceiling is your floor' : 'the ground is your floor', VIEW.width / 2 + 30, 284, 15, CREAM, 'center', 'normal');
     g.restore();
     g.globalAlpha = 1;
   } else if (run.timer <= 3.05 && game.mode === 'play') {
@@ -521,12 +557,13 @@ function drawEnd(g, game, won) {
   const rows = [
     ['TIME', formatTime(game.run.time)],
     ['CRYSTALS', `${game.run.crystals} / ${GOAL_CRYSTALS}`],
+    ['STAR SHARDS', `${game.run.stars} / ${STAR_COUNT}`],
     ['HEARTS LEFT', `${game.run.hearts} / ${MAX_HEARTS}`],
     ['BLOCKS MINED / PLACED', `${game.run.mined} / ${game.run.placed}`],
     ['ORE HAULED', `${game.run.iron} iron · ${game.run.coal} coal`],
   ];
   rows.forEach(([key, value], i) => {
-    const y = 402 + i * 30;
+    const y = 394 + i * 28;
     label(g, key, cardX + 60, y, 14, 'rgba(255,246,226,0.55)', 'left', 'normal');
     label(g, value, cardX + cardW - 60, y, 16, CREAM, 'right');
     g.fillStyle = 'rgba(255,255,255,0.08)';
@@ -534,7 +571,7 @@ function drawEnd(g, game, won) {
   });
 
   if (game.save.bestScore > 0) {
-    label(g, `BEST SCORE ${game.save.bestScore}${game.run.newBest ? '  ·  NEW BEST!' : ''}`, VIEW.width / 2, 570, 16, game.run.newBest ? GREEN : 'rgba(255,209,102,0.85)', 'center');
+    label(g, `BEST SCORE ${game.save.bestScore}${game.run.newBest ? '  ·  NEW BEST!' : ''}`, VIEW.width / 2, 572, 16, game.run.newBest ? GREEN : 'rgba(255,209,102,0.85)', 'center');
   }
   button(g, VIEW.width / 2, 618, 380, 52, won ? 'CLICK / R  ·  NEW WORLD' : 'CLICK / R  ·  TRY AGAIN', t, won ? AMBER : RED);
 }

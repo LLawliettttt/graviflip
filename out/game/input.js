@@ -59,7 +59,13 @@ export function createInput(canvas, view) {
       placeClicks += 1;
     }
     actions |= ACTION_CONFIRM;
-    canvas.setPointerCapture?.(event.pointerId);
+    // Keep the drag on the canvas; a pointer the browser has already forgotten (or an event a script
+    // synthesized) cannot be captured, and that is no reason to break the click.
+    try {
+      canvas.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Nothing to capture.
+    }
   });
   window.addEventListener('pointerup', (event) => {
     if (event.button === 0) mouse.left = false;

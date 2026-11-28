@@ -7,6 +7,9 @@ const SPEED = 7.6;
 const ACCEL = 78;
 const AIR_ACCEL = 48;
 const JUMP = 11.8;
+/** A second jump is a little softer than the first, so the pair reads as one motion. */
+const AIR_JUMP = 0.94;
+const MAX_AIR_JUMPS = 1;
 const GRAVITY = 30;
 const MAX_FALL = 36;
 const COYOTE = 0.09;
@@ -30,6 +33,8 @@ export function createPlayer(world) {
     coyote: 0,
     stride: 0,
   };
+  let airJumps = MAX_AIR_JUMPS;
+  let jumpHeld = true;
 
   /** Put the player on the island their gravity pulls them onto, near column `x`. */
   function spawn(x = world.spawn.x, dir = body.dir) {
@@ -42,6 +47,8 @@ export function createPlayer(world) {
     body.onGround = false;
     body.coyote = 0;
     body.facing = 1;
+    airJumps = MAX_AIR_JUMPS;
+    jumpHeld = true;
     return row;
   }
 
@@ -52,18 +59,33 @@ export function createPlayer(world) {
     body.vy = 0;
     body.onGround = false;
     body.coyote = 0;
+    // Turning the world over hands the player a fresh mid-air jump to steer with.
+    airJumps = MAX_AIR_JUMPS;
+    jumpHeld = true;
   }
 
-  /** Advance one step. `move` is -1, 0 or 1; `jump` is whether the jump control is held. */
+  /**
+   * Advance one step. `move` is -1, 0 or 1; `jump` is whether the jump control is held. A press (a
+   * fresh hold, not the key staying down) jumps off the ground, or once more in mid-air. Returns
+   * the faces hit plus which jump went off, for the sound.
+   */
   function update(dt, move, jump) {
     const accel = body.onGround ? ACCEL : AIR_ACCEL;
     body.vx = approach(body.vx, move * SPEED, accel * dt);
     if (move !== 0) body.facing = move;
 
-    if (jump && (body.onGround || body.coyote > 0)) {
+    const pressed = jump && !jumpHeld;
+    jumpHeld = jump;
+    let jumped = null;
+    if (pressed && (body.onGround || body.coyote > 0)) {
       body.vy = -body.dir * JUMP;
       body.onGround = false;
       body.coyote = 0;
+      jumped = 'ground';
+    } else if (pressed && airJumps > 0) {
+      airJumps -= 1;
+      body.vy = -body.dir * JUMP * AIR_JUMP;
+      jumped = 'air';
     }
 
     body.vy = Math.max(-MAX_FALL, Math.min(MAX_FALL, body.vy + GRAVITY * body.dir * dt));
@@ -71,9 +93,10 @@ export function createPlayer(world) {
 
     const landed = body.dir > 0 ? hit.ground : hit.ceiling;
     body.onGround = landed;
+    if (landed) airJumps = MAX_AIR_JUMPS;
     body.coyote = landed ? COYOTE : Math.max(0, body.coyote - dt);
     if (Math.abs(body.vx) > 0.2 && body.onGround) body.stride += Math.abs(body.vx) * dt;
-    return hit;
+    return { ...hit, jumped };
   }
 
   /** Whether a cell's centre is within reach of the player's middle. */

@@ -9,6 +9,7 @@ export function createEffects() {
   const particles = [];
   const popups = [];
   const rings = [];
+  const falls = [];
   let shake = 0;
   let flash = 0;
 
@@ -46,6 +47,11 @@ export function createEffects() {
         drag: 0.96,
       });
     }
+  }
+
+  /** A short drop animation for a block that settled: drawn from `fromY` toward its new row. */
+  function fall(cx, fromY, toY) {
+    falls.push({ x: cx, y: toY, from: fromY, life: 0.18, max: 0.18 });
   }
 
   function popup(cx, cy, text, color = '#ffffff') {
@@ -89,9 +95,13 @@ export function createEffects() {
       rings[i].life -= dt;
       if (rings[i].life <= 0) rings.splice(i, 1);
     }
+    for (let i = falls.length - 1; i >= 0; i -= 1) {
+      falls[i].life -= dt;
+      if (falls[i].life <= 0) falls.splice(i, 1);
+    }
     shake = Math.max(0, shake - dt * 2.2);
     flash = Math.max(0, flash - dt * 2.6);
   }
 
-  return { particles, popups, rings, burst, sparkle, popup, flipWave, addShake, addFlash, update, get shake() { return shake; }, get flash() { return flash; } };
+  return { particles, popups, rings, falls, burst, sparkle, fall, popup, flipWave, addShake, addFlash, update, get shake() { return shake; }, get flash() { return flash; } };
 }

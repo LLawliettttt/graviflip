@@ -135,6 +135,24 @@ function paintFruit(g, rnd) {
   g.fillRect(4, 4, 1, 1);
 }
 
+function paintStar(g, rnd) {
+  paintStone(g, rnd, BLOCKS[3]);
+  const p = BLOCKS[12].palette;
+  // A small four-pointed sparkle, cut into the stone.
+  g.fillStyle = p[1];
+  g.fillRect(6, 2, 4, 12);
+  g.fillRect(2, 6, 12, 4);
+  g.fillStyle = p[2];
+  g.fillRect(7, 4, 2, 8);
+  g.fillRect(4, 7, 8, 2);
+  g.fillStyle = p[3];
+  g.fillRect(7, 6, 2, 2);
+  g.fillRect(6, 7, 1, 1);
+  g.fillStyle = p[4];
+  g.fillRect(3, 3, 1, 1);
+  g.fillRect(11, 12, 1, 1);
+}
+
 function paintBedrock(g, rnd) {
   const p = BLOCKS[10].palette;
   g.fillStyle = p[1];
@@ -177,6 +195,7 @@ const painters = {
   [9]: paintFruit,
   [10]: paintBedrock,
   [11]: paintCloud,
+  [12]: paintStar,
 };
 
 /** Build every block's texture variants once; `draw` blits one. */

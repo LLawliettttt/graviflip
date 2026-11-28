@@ -169,6 +169,9 @@ export function createRenderer(canvas) {
 
   function drawWorld(game) {
     const { world, camera, fx } = game;
+    // Blocks that just settled are drawn a little way back along their fall, then snap into place.
+    const falling = new Map();
+    for (const f of fx.falls) falling.set(f.x * 10000 + f.y, f);
     const zoom = camera.zoom;
     const halfW = VIEW.width / (2 * zoom);
     const halfH = VIEW.height / (2 * zoom);
@@ -185,7 +188,7 @@ export function createRenderer(canvas) {
         if (!glow) continue;
         const px = x * TILE + TILE / 2;
         const py = y * TILE + TILE / 2;
-        const radius = TILE * (id === 8 ? 1.7 : 1.25);
+        const radius = TILE * (id === 8 ? 1.7 : id === 12 ? 1.5 : 1.25);
         const halo = g.createRadialGradient(px, py, TILE * 0.15, px, py, radius);
         halo.addColorStop(0, glow);
         halo.addColorStop(0.35, `${glow}66`);
@@ -201,7 +204,8 @@ export function createRenderer(canvas) {
         if (id === AIR) continue;
         const variant = ((x * 73856093) ^ (y * 19349663)) % textures.variants;
         const px = x * TILE;
-        const py = y * TILE;
+        const settle = falling.get(x * 10000 + y);
+        const py = y * TILE + (settle ? (settle.from - y) * TILE * (settle.life / settle.max) : 0);
         const upsideDownGrass = id === GRASS && world.solid(x, y - 1) && !world.solid(x, y + 1);
         textures.draw(g, id, px, py, TILE, Math.abs(variant), upsideDownGrass);
         // A soft rim so tiles read as blocks rather than flat colour.
@@ -210,6 +214,23 @@ export function createRenderer(canvas) {
         g.fillRect(px + TILE - 2, py, 2, TILE);
         g.fillStyle = 'rgba(255,255,255,0.06)';
         g.fillRect(px, py, TILE, 1);
+
+        // A sky crystal pulses at its core, so an exposed one reads as a prize from across the gap.
+        if (id === 8) {
+          const pulse = 0.76 + 0.24 * Math.sin(game.time * 2.6 + x * 0.8 + y * 1.1);
+          const cx = px + TILE / 2;
+          const cy = py + TILE / 2;
+          const radius = TILE * 0.9 * pulse;
+          const shine = g.createRadialGradient(cx, cy, 1, cx, cy, radius);
+          shine.addColorStop(0, 'rgba(210,255,255,0.6)');
+          shine.addColorStop(0.45, 'rgba(96,226,255,0.3)');
+          shine.addColorStop(1, 'rgba(40,180,220,0)');
+          g.save();
+          g.globalCompositeOperation = 'lighter';
+          g.fillStyle = shine;
+          g.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+          g.restore();
+        }
       }
     }
 
@@ -226,6 +247,27 @@ export function createRenderer(canvas) {
     }
   }
 
+  /** Soft sparks left behind while the prospector is in the air: the fall reads at a glance. */
+  function drawTrail(game) {
+    const dots = game.trail ?? [];
+    if (dots.length === 0) return;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (const dot of dots) {
+      const life = Math.max(0, Math.min(1, dot.life / (dot.max ?? 0.34)));
+      const radius = TILE * (0.22 + 0.62 * life);
+      const x = dot.x * TILE;
+      const y = dot.y * TILE;
+      const halo = g.createRadialGradient(x, y, 1, x, y, radius);
+      halo.addColorStop(0, `rgba(190,244,255,${0.34 * life})`);
+      halo.addColorStop(0.45, `rgba(130,220,255,${0.14 * life})`);
+      halo.addColorStop(1, 'rgba(110,200,255,0)');
+      g.fillStyle = halo;
+      g.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+    g.restore();
+  }
+
   function drawPlayer(game) {
     const { body } = game.player;
     const w = body.w * TILE;
@@ -235,6 +277,18 @@ export function createRenderer(canvas) {
     const facing = body.facing;
     const walking = Math.abs(body.vx) > 0.4 && body.onGround;
     const swing = walking ? Math.sin(body.stride * 11) : 0;
+
+    // A soft glow around the prospector, brighter while they are in the air, so they always read.
+    const falling = !body.onGround;
+    const glowR = TILE * (falling ? 1.95 : 1.3);
+    const glowX = px + w / 2;
+    const glowY = py + h / 2;
+    const glow = g.createRadialGradient(glowX, glowY, 2, glowX, glowY, glowR);
+    glow.addColorStop(0, `rgba(165,244,255,${falling ? 0.26 : 0.15})`);
+    glow.addColorStop(0.45, `rgba(120,224,255,${falling ? 0.14 : 0.07})`);
+    glow.addColorStop(1, 'rgba(120,220,255,0)');
+    g.fillStyle = glow;
+    g.fillRect(glowX - glowR, glowY - glowR, glowR * 2, glowR * 2);
 
     g.save();
     g.translate(px + w / 2, py);
@@ -456,6 +510,7 @@ export function createRenderer(canvas) {
     g.translate(-camera.x, -camera.y);
     drawWorld(game);
     drawParticles(game);
+    drawTrail(game);
     drawPlayer(game);
     drawAim(game, mouse);
     drawPopups(game);

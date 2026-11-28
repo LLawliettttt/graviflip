@@ -13,11 +13,15 @@ import {
   HOTBAR,
   IRON,
   MAX_HEARTS,
+  STAR,
+  STAR_COUNT,
+  STAR_SCORE,
   STARTING_BLOCKS,
   TILE,
   VIEW,
   WORLD,
   createWorld,
+  flipPeriodFor,
 } from './world.js';
 import { createPlayer } from './player.js';
 import { inVoid, touchesSolid } from './physics.js';
@@ -51,6 +55,7 @@ audio.setMuted(save.muted);
 function freshRun() {
   return {
     crystals: 0,
+    stars: 0,
     hearts: MAX_HEARTS,
     timer: FLIP_PERIOD,
     fruit: 1,
@@ -58,6 +63,7 @@ function freshRun() {
     score: 0,
     mined: 0,
     placed: 0,
+    falls: 0,
     iron: 0,
     coal: 0,
     flipBanner: 0,
@@ -79,12 +85,12 @@ const game = {
   inv: { ...STARTING_BLOCKS },
   run: freshRun(),
   fx: createEffects(),
+  trail: [],
   save,
   muted: save.muted,
   message: null,
   mineClock: 0,
   buildClock: 0,
-  jumpLatch: false,
   stagedMouse: null,
 };
 
@@ -133,11 +139,16 @@ function startPlay() {
   game.mode = 'play';
   game.mineClock = 0;
   game.buildClock = 0;
+  game.trail = [];
   // The click that started the run belongs to the menu, not to a block under the pointer.
   input.takeMineClick();
   input.takePlaceClick();
   cameraOnPlayer(0, true);
-  audio.play('start');
+  // A staged screenshot is painted without a click, so there is no gesture to start WebAudio with.
+  if (!shot) {
+    audio.play('start');
+    audio.startMusic();
+  }
   say('MINE 6 SKY CRYSTALS', CYAN, 2.6);
 }
 
@@ -157,6 +168,7 @@ function computeScore() {
   const r = game.run;
   const total =
     r.crystals * 700 +
+    r.stars * STAR_SCORE +
     r.hearts * 250 +
     r.iron * 60 +
     r.coal * 20 +
@@ -171,7 +183,7 @@ function flipGravity(manual) {
   if (game.mode !== 'play') return;
   const { player, fx } = game;
   player.flip();
-  game.run.timer = FLIP_PERIOD;
+  game.run.timer = flipPeriodFor(game.run.crystals);
   game.run.warned = false;
   game.run.flipBanner = 1.9;
   audio.play('flip');
@@ -260,6 +272,19 @@ function mineAt(cx, cy) {
   fx.burst(cx, cy, BLOCKS[dug].palette, 12, 5.2);
   audio.play('break');
 
+  // The freed cell collapses: every loose block on the side gravity falls from drops into it,
+  // like sand, until the stack rests on bedrock or on something solid. The player is not crushed;
+  // the stack simply piles up against them.
+  const moved = world.settleFalling(cx, cy, player.body.dir, (sx, sy) => player.overlaps(sx, sy));
+  if (moved.length > 0) {
+    run.falls += moved.length;
+    audio.play('fall');
+    moved.forEach((block, index) => {
+      fx.fall(cx, block.from, block.to);
+      if (index < 4) fx.burst(cx, block.to, BLOCKS[block.id].palette, 3, 3.4);
+    });
+  }
+
   if (dug === CRYSTAL) {
     run.crystals += 1;
     audio.play('crystal');
@@ -268,6 +293,15 @@ function mineAt(cx, cy) {
     fx.addFlash(0.22);
     say(`SKY CRYSTAL ${run.crystals} / ${GOAL_CRYSTALS}`, CYAN, 2);
     if (run.crystals >= GOAL_CRYSTALS) winRun();
+    return true;
+  }
+  if (dug === STAR) {
+    run.stars += 1;
+    audio.play('star');
+    fx.sparkle(cx, cy, '#ffe9a0', 22);
+    fx.popup(cx, cy - 0.2, `STAR SHARD +${STAR_SCORE}`, '#ffe9a0');
+    fx.addFlash(0.18);
+    say(`STAR SHARD ${run.stars} / ${STAR_COUNT}`, '#ffe9a0', 2);
     return true;
   }
   if (dug === FRUIT) {
@@ -333,12 +367,9 @@ function updatePlay(dt) {
   }
   if (run.timer <= 0) flipGravity(false);
 
-  player.update(dt, input.move(), input.jump());
-  if (input.jump() && player.body.onGround && !game.jumpLatch) {
-    game.jumpLatch = true;
-    audio.play('jump');
-  }
-  if (!input.jump()) game.jumpLatch = false;
+  const motion = player.update(dt, input.move(), input.jump());
+  if (motion.jumped === 'ground') audio.play('jump');
+  else if (motion.jumped === 'air') audio.play('jump2');
 
   // A click that began and ended between two frames still mines or builds once; holding either
   // button keeps going at a steady rate.
@@ -359,8 +390,20 @@ function updatePlay(dt) {
     else game.buildClock = 0.06;
   }
 
+  updateTrail(dt);
   loseHeartOnVoid();
   run.score = computeScore();
+}
+
+/** A short trail of soft sparks behind the player while they fall, so the fall reads on screen. */
+function updateTrail(dt) {
+  for (const dot of game.trail) dot.life -= dt;
+  while (game.trail.length > 0 && game.trail[0].life <= 0) game.trail.shift();
+  const body = game.player.body;
+  if (game.mode === 'play' && !body.onGround && Math.abs(body.vy) > 6) {
+    game.trail.push({ x: body.x + body.w / 2, y: body.y + body.h / 2, life: 0.34, max: 0.34 });
+    if (game.trail.length > 24) game.trail.shift();
+  }
 }
 
 function step(dt) {
