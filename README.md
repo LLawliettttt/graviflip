@@ -32,6 +32,8 @@ eat a flip fruit, `P` to pause, `R` to restart after game over.
 - **P** — pause
 - **R** — restart after game over
 
+Tip: eat a flip fruit (F) to flip gravity on demand and reach the ceiling island's ores.
+
 ## Screenshots
 
 Staged shots live in `screenshots/` (title, flipped gravity, building a
